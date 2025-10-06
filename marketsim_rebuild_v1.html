@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>MarketSim — Rebuilt Prototype</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root{--bg:#071029;--card:rgba(255,255,255,0.03);--accent:#60a5fa;--muted:#9fb6d9}
+  body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto;background:linear-gradient(180deg,#041025,#071029);color:#e6eef8}
+  .container{max-width:1100px;margin:24px auto;padding:20px}
+  .header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+  .brand{font-weight:800;font-size:20px;color:var(--accent)}
+  .card{background:var(--card);border:1px solid rgba(255,255,255,0.04);border-radius:12px;padding:14px}
+  .grid{display:grid;gap:12px}
+  .grid.cols-3{grid-template-columns:1fr 360px}
+  .row{display:flex;gap:8px;align-items:center}
+  input,select,button{background:transparent;border:1px solid rgba(255,255,255,0.06);color:inherit;padding:8px;border-radius:8px}
+  .btn{background:linear-gradient(90deg,#7ce4c7,#60a5fa);color:#041025;border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:700}
+  .nav{display:flex;gap:8px}
+  .small{color:var(--muted);font-size:13px}
+  .muted{color:var(--muted)}
+  .leader{transition:transform .2s,box-shadow .2s}
+  .leader:hover{transform:translateY(-6px);box-shadow:0 8px 30px rgba(96,165,250,0.12)}
+  .badge{background:linear-gradient(90deg,#ffd166,#ff7b7b);color:#061026;padding:4px 8px;border-radius:999px;font-weight:700;font-size:12px}
+  canvas{background:transparent;border-radius:8px}
+  .notifications{position:fixed;right:20px;top:20px;display:flex;flex-direction:column;gap:8px;z-index:999}
+  .note{background:#10b981;color:white;padding:8px 12px;border-radius:8px;box-shadow:0 6px 20px rgba(2,6,23,0.6)}
+  footer{margin-top:18px;text-align:center;color:var(--muted);font-size:13px}
+  /* responsive */
+  @media (max-width:900px){ .grid.cols-3{grid-template-columns:1fr} .header{flex-direction:column;align-items:flex-start} }
+</style>
+</head>
+<body>
+<div class="notifications" id="notifications"></div>
+<div class="container">
+  <div class="header">
+    <div>
+      <div class="brand">MarketSim — Rebuilt</div>
+      <div class="small">Simulation linked to dummy NIFTY & Sensex • 1 round = 120 minutes</div>
+    </div>
+    <div class="nav card" style="display:flex;gap:8px;align-items:center">
+      <div id="userBox">
+        <input id="loginUser" placeholder="username" style="width:140px">
+        <input id="loginPass" placeholder="password" type="password" style="width:140px">
+        <button class="btn" onclick="doLogin()">Login</button>
+        <button onclick="doSignup()">Signup</button>
+      </div>
+      <div id="userInfo" style="display:none" class="small muted">
+        <span id="who"></span>
+        <button onclick="doLogout()">Logout</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Intro -->
+  <div id="intro" class="card grid" style="margin-bottom:12px">
+    <h2>Introduction</h2>
+    <div class="small">Welcome! Create a company, manage suppliers and production, and compete in tournaments. Use Tournament mode to compete against bots or other players (simulated matchmaking).</div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn" onclick="showView('game')">Play Game</button>
+      <button class="btn" onclick="showView('tournament')">Tournament</button>
+      <button onclick="showView('reports')" style="border-radius:8px">Reports</button>
+    </div>
+  </div>
+
+  <div id="views">
+
+    <!-- GAME VIEW -->
+    <div id="game" style="display:none" class="grid cols-3">
+      <div>
+        <div class="card">
+          <h3>Company Setup</h3>
+          <div class="row" style="margin-top:6px">
+            <input id="companyName" placeholder="Company name">
+            <input id="companyIndustry" placeholder="Industry">
+            <button class="btn" onclick="createCompany()">Create</button>
+          </div>
+          <div id="companyPanel" style="margin-top:8px"></div>
+        </div>
+
+        <div class="card" style="margin-top:10px">
+          <h3>Raw Materials</h3>
+          <div class="row">
+            <input id="matName" placeholder="Material name">
+            <input id="matCost" placeholder="Unit cost" type="number" value="5" style="width:100px">
+            <input id="matStock" placeholder="Stock" type="number" value="100" style="width:100px">
+            <button class="btn" onclick="addMaterial()">Add</button>
+          </div>
+          <div id="materialsList" style="margin-top:8px" class="small muted"></div>
+        </div>
+
+        <div class="card" style="margin-top:10px">
+          <h3>Products & BOM</h3>
+          <div class="row">
+            <input id="prodName" placeholder="Product name">
+            <input id="prodPrice" placeholder="Price" type="number" value="50" style="width:120px">
+            <button class="btn" onclick="startAddBom()">Add BOM</button>
+          </div>
+          <div id="bomEditor" style="margin-top:8px;display:none">
+            <div class="small muted">Select material and qty then click Add Line</div>
+            <div class="row" style="margin-top:6px">
+              <select id="bomMat"></select>
+              <input id="bomQty" type="number" value="1" style="width:80px">
+              <button onclick="addBomLine()">Add Line</button>
+              <button onclick="finishAddProduct()" class="btn">Finish Product</button>
+            </div>
+            <div id="bomLines" class="small muted" style="margin-top:6px"></div>
+          </div>
+          <div id="productsList" style="margin-top:8px" class="small muted"></div>
+        </div>
+
+        <div class="card" style="margin-top:10px">
+          <h3>Suppliers</h3>
+          <div class="row">
+            <input id="supName" placeholder="Supplier name">
+            <input id="supLead" type="number" value="3" style="width:80px">
+            <label class="small muted">Negotiable <input id="supNeg" type="checkbox"></label>
+          </div>
+          <div style="margin-top:6px" class="small muted">Add offers (material and unit price)</div>
+          <div class="row" style="margin-top:6px">
+            <select id="offerMat"></select>
+            <input id="offerPrice" type="number" value="5" style="width:100px">
+            <button onclick="addOfferDraft()">Add Offer</button>
+            <button class="btn" onclick="createSupplier()">Create Supplier</button>
+          </div>
+          <div id="suppliersList" style="margin-top:8px" class="small muted"></div>
+        </div>
+      </div>
+
+      <!-- Right column -->
+      <div>
+        <div class="card">
+          <h3>Simulation Controls</h3>
+          <div class="row">
+            <label class="small muted">Tick (ms / day)</label>
+            <input id="tickMs" type="number" value="1000" style="width:120px">
+            <button class="btn" onclick="startSim()">Start</button>
+            <button onclick="pauseSim()">Pause</button>
+            <button onclick="resetSim()">Reset</button>
+          </div>
+          <div style="margin-top:8px" class="small muted">Day: <span id="day">0</span> / 120</div>
+          <div style="margin-top:8px" class="small muted">Round time left: <span id="timeLeft">120:00</span></div>
+          <div style="margin-top:8px" class="small muted">NIFTY: <span id="nifty">18000</span> • SENSEX: <span id="sensex">60000</span></div>
+        </div>
+
+        <div class="card" style="margin-top:10px">
+          <h3>Orders & Inventory</h3>
+          <div class="row">
+            <select id="orderProd"></select>
+            <input id="orderQty" type="number" value="100" style="width:100px">
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn" onclick="placeRawOrder()">Place Raw Order (auto best supplier)</button>
+            <button onclick="negotiateBest()">Try Negotiate</button>
+          </div>
+          <div id="ordersList" style="margin-top:8px" class="small muted"></div>
+          <div id="inventoryList" style="margin-top:8px" class="small muted"></div>
+        </div>
+
+        <div class="card" style="margin-top:10px">
+          <h3>Charts & Reports</h3>
+          <canvas id="chartIndices" height="120"></canvas>
+          <canvas id="chartProducts" height="120" style="margin-top:8px"></canvas>
+          <div style="margin-top:8px">
+            <button class="btn" onclick="exportFullPDF()">Export PDF Report</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sidebar -->
+      <aside>
+        <div class="card">
+          <h3>Leaderboard</h3>
+          <div id="leaderboard" class="small muted"></div>
+        </div>
+
+        <div class="card" style="margin-top:10px">
+          <h3>Tournament</h3>
+          <div class="small muted">Lobby: <span id="lobbyId">none</span></div>
+          <div style="margin-top:8px" class="row">
+            <button class="btn" onclick="createLobby()">Create Lobby</button>
+            <button onclick="joinLobby()">Join Lobby</button>
+            <button onclick="forceRunTournament()">Force Run</button>
+          </div>
+          <div style="margin-top:8px" id="lobbyPlayers" class="small muted"></div>
+          <div style="margin-top:8px" id="tournamentResult" class="small muted"></div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- TOURNAMENT VIEW (alternate) -->
+    <div id="tournament" style="display:none" class="card">
+      <h3>Tournament Lobby & Results</h3>
+      <div class="small muted" id="tournLobbyInfo"></div>
+      <div style="margin-top:8px">
+        <button class="btn" onclick="showView('game')">Back to Game</button>
+      </div>
+    </div>
+
+    <!-- REPORTS -->
+    <div id="reports" style="display:none" class="card">
+      <h3>Reports</h3>
+      <div class="small muted" id="reportContent"></div>
+      <div style="margin-top:8px"><button class="btn" onclick="exportFullPDF()">Export PDF</button></div>
+    </div>
+
+  </div>
+
+  <footer>MarketSim prototype — single-file. Data stored in browser localStorage.</footer>
+</div>
+
+<script>
+/* ========= State ========= */
+const STATE_KEY = 'marketsim_rebuild_v1';
+let S = {
+  users: {}, currentUser: null,
+  company: null,
+  materials: [], products: [], suppliers: [], orders: [],
+  day:0, tickMs:1000, running:false, totalDays:120, startTime:null,
+  nifty:18000, sensex:60000, indicesHistory: [],
+  lobby: {id:null, players:[]}, bots:[ {name:'AlphaCo',capital:15000},{name:'BetaWorks',capital:14000},{name:'GammaLtd',capital:13000} ],
+  tournamentResults: null
+};
+loadState();
+
+/* ========= Utilities ========= */
+function saveState(){ localStorage.setItem(STATE_KEY, JSON.stringify(S)); }
+function loadState(){ const raw = localStorage.getItem(STATE_KEY); if(raw) S = JSON.parse(raw); updateUI(); }
+function uid(pref='id'){ return pref+'_'+Math.random().toString(36).slice(2,9); }
+function notify(msg){ const n = document.createElement('div'); n.className='note'; n.innerText = msg; document.getElementById('notifications').appendChild(n); setTimeout(()=> n.remove(),3500); }
+function showView(v){ document.getElementById('intro').style.display = v==='intro' ? 'block' : 'none'; document.getElementById('game').style.display = v==='game' ? 'grid' : 'none'; document.getElementById('tournament').style.display = v==='tournament' ? 'block' : 'none'; document.getElementById('reports').style.display = v==='reports' ? 'block' : 'none'; updateUI(); }
+
+/* ========= Auth ========= */
+function doSignup(){ const u=document.getElementById('loginUser').value.trim(), p=document.getElementById('loginPass').value; if(!u||!p) return alert('enter user/pass'); if(S.users[u]) return alert('user exists'); S.users[u]={password:p}; S.currentUser=u; saveState(); notify('Signed up & logged in as '+u); updateUI(); }
+function doLogin(){ const u=document.getElementById('loginUser').value.trim(), p=document.getElementById('loginPass').value; if(!S.users[u] || S.users[u].password!==p) return alert('invalid'); S.currentUser=u; saveState(); notify('Logged in '+u); updateUI(); }
+function doLogout(){ S.currentUser=null; saveState(); updateUI(); notify('Logged out'); }
+
+/* ========= Company & Entities ========= */
+function createCompany(){ const name=document.getElementById('companyName').value.trim(), industry=document.getElementById('companyIndustry').value.trim(); if(!name) return alert('name'); S.company={id:uid('co'), name, industry, capital:15000, marketShare:1}; saveState(); updateUI(); notify('Company created'); }
+function addMaterial(){ const name=document.getElementById('matName').value.trim(); const cost=parseFloat(document.getElementById('matCost').value)||1; const stock=parseInt(document.getElementById('matStock').value)||0; if(!name) return alert('mat name'); S.materials.push({id:uid('mat'), name, unitCost:cost, stock}); saveState(); updateUI(); notify('Material added'); }
+let offerDraft=[];
+function addOfferDraft(){ const mat=document.getElementById('offerMat').value, price=parseFloat(document.getElementById('offerPrice').value)||1; if(!mat) return alert('choose material'); offerDraft.push({materialId:mat, unitPrice:price}); notify('Offer draft added'); }
+function createSupplier(){ const name=document.getElementById('supName').value.trim(), lead=parseInt(document.getElementById('supLead').value)||3, neg=document.getElementById('supNeg').checked; if(!name) return alert('supplier name'); S.suppliers.push({id:uid('sup'), name, leadDays:lead, negotiable:neg, offers:offerDraft}); offerDraft=[]; saveState(); updateUI(); notify('Supplier created'); }
+
+/* ========= Products & BOM ========= */
+let buildingBOM=[];
+function startAddBom(){ document.getElementById('bomEditor').style.display='block'; rebuildBomMatSelect(); }
+function rebuildBomMatSelect(){ const sel=document.getElementById('bomMat'); sel.innerHTML=''; S.materials.forEach(m=>{ const o=document.createElement('option'); o.value=m.id; o.textContent=m.name; sel.appendChild(o); }); }
+function addBomLine(){ const mat=document.getElementById('bomMat').value, qty=parseFloat(document.getElementById('bomQty').value)||1; if(!mat) return; buildingBOM.push({materialId:mat, qty}); renderBomLines(); }
+function renderBomLines(){ document.getElementById('bomLines').textContent = buildingBOM.map(b=>{ const m=S.materials.find(x=>x.id===b.materialId); return `${m?m.name:'?'} x ${b.qty}`}).join(' | '); }
+function finishAddProduct(){ const name=document.getElementById('prodName').value.trim(), price=parseFloat(document.getElementById('prodPrice').value)||10; if(!name) return alert('prod name'); S.products.push({id:uid('prod'), name, price, bom:buildingBOM.slice(), stock:0, sold:0, capacity:5}); buildingBOM=[]; document.getElementById('bomEditor').style.display='none'; saveState(); updateUI(); notify('Product added'); }
+
+/* ========= Orders, negotiation, inventory ========= */
+function findBestSupplierFor(materialId){ let choices=[]; S.suppliers.forEach(s=> s.offers.forEach(o=>{ if(o.materialId===materialId) choices.push({supplierId:s.id, unitPrice:o.unitPrice, leadDays:s.leadDays, negotiable:s.negotiable}) })); choices.sort((a,b)=>a.unitPrice-b.unitPrice); return choices[0]||null; }
+function placeRawOrder(){ const prodId=document.getElementById('orderProd').value, qty=parseInt(document.getElementById('orderQty').value)||0; if(!prodId) return alert('select product'); const p=S.products.find(x=>x.id===prodId); if(!p) return; // place orders for each BOM
+  p.bom.forEach(b=>{ const total=b.qty*qty; const best=findBestSupplierFor(b.materialId); if(!best) return notify('no supplier for '+b.materialId); const cost=Math.round(best.unitPrice*total); if(S.company.capital < cost) return notify('insufficient capital'); S.company.capital -= cost; S.orders.push({id:uid('ord'), materialId:b.materialId, qty:total, placedDay:S.day, arrivesDay:S.day+best.leadDays, cost, supplierId:best.supplierId}); }); saveState(); updateUI(); notify('Raw orders placed'); }
+function negotiateBest(){ const matId=document.getElementById('orderProd') ? (function(){ const prod=S.products.find(p=>p.id===document.getElementById('orderProd').value); return prod && prod.bom[0] ? prod.bom[0].materialId : null })() : null; if(!matId) return notify('no BOM chosen'); const best=findBestSupplierFor(matId); if(!best) return notify('no supplier'); if(!best.negotiable) return notify('supplier not negotiable'); const success=Math.random()<0.6; if(success){ const discount=0.05 + Math.random()*0.12; S.suppliers = S.suppliers.map(s=> s.id===best.supplierId ? {...s, offers: s.offers.map(o=> o.materialId===matId ? {...o, unitPrice: +(o.unitPrice*(1-discount)).toFixed(2)} : o)} : s ); saveState(); updateUI(); notify('Negotiation succeeded: '+Math.round(discount*100)+'% off'); } else notify('Negotiation failed'); }
+
+/* ========= Simulation: tick = 1 day = tickMs ms ========= */
+let tickTimer=null;
+function startSim(){ if(!S.company) return alert('create company'); if(S.running) return; S.running=true; S.startTime=Date.now(); saveState(); tickTimer=setInterval(()=> tick(), S.tickMs || parseInt(document.getElementById('tickMs').value)||1000); notify('Simulation started'); }
+function pauseSim(){ S.running=false; if(tickTimer) clearInterval(tickTimer); tickTimer=null; saveState(); notify('Paused'); }
+function resetSim(){ if(tickTimer) clearInterval(tickTimer); tickTimer=null; S.day=0; S.startTime=null; S.orders=[]; S.tournamentResults=null; saveState(); updateUI(); notify('Reset simulation'); }
+function tick(){ // one day
+  S.day += 1;
+  // update indices (simple random walk)
+  S.nifty = Math.max(100, Math.round(S.nifty * (1 + (Math.random()-0.5)/200)));
+  S.sensex = Math.max(100, Math.round(S.sensex * (1 + (Math.random()-0.5)/200)));
+  S.indicesHistory.push({day:S.day, nifty:S.nifty, sensex:S.sensex});
+  // process arrivals
+  S.orders.forEach(o=>{ if(o.arrivesDay <= S.day){ const m=S.materials.find(mm=>mm.id===o.materialId); if(m) m.stock += o.qty; } });
+  S.orders = S.orders.filter(o=> o.arrivesDay > S.day);
+  // production: attempt to make up to capacity units for each product
+  S.products.forEach(p=>{
+    let canMake=true;
+    p.bom.forEach(b=>{ const m=S.materials.find(mm=>mm.id===b.materialId); if(!m || m.stock < b.qty) canMake=false; });
+    if(canMake){
+      p.bom.forEach(b=>{ const m=S.materials.find(mm=>mm.id===b.materialId); m.stock -= b.qty; });
+      p.stock = (p.stock||0) + Math.min(p.capacity||1, 1);
+    }
+  });
+  // demand influenced by nifty change
+  const lastIndex = S.indicesHistory.length>1 ? S.indicesHistory[S.indicesHistory.length-2].nifty : S.nifty;
+  const niftyFactor = 1 + ((S.nifty - lastIndex)/Math.max(1,lastIndex));
+  S.products.forEach(p=>{
+    const baseDemand = 1 + Math.round(Math.random()*3);
+    const demand = Math.max(0, Math.round(baseDemand * (1 + niftyFactor)));
+    const sold = Math.min(p.stock||0, demand);
+    if(sold>0){ p.stock -= sold; p.sold = (p.sold||0) + sold; S.company.capital += sold * p.price; }
+  });
+  // bots and leaderboard update
+  S.bots = S.bots.map(b=> ({...b, capital: Math.round(b.capital * (1 + ((Math.random()-0.45)/100) + ((S.nifty - lastIndex)/10000))) }) );
+  // update UI and stop if exceeded totalDays
+  if(S.day >= S.totalDays){ pauseSim(); notify('Round complete'); runTournamentAuto(); }
+  saveState(); updateUI();
+}
+
+/* ========= Charts ========= */
+let chartIndices=null, chartProducts=null;
+function setupCharts(){
+  const ctx = document.getElementById('chartIndices').getContext('2d');
+  chartIndices = new Chart(ctx, { type:'line', data:{ labels:[], datasets:[{label:'NIFTY', data:[], borderColor:'#ffd166', tension:0.3},{label:'Sensex', data:[], borderColor:'#60a5fa', tension:0.3}] }, options:{responsive:true, plugins:{legend:{display:true}}} });
+  const ctx2 = document.getElementById('chartProducts').getContext('2d');
+  chartProducts = new Chart(ctx2, { type:'bar', data:{ labels:[], datasets:[{label:'Stock', data:[], backgroundColor:'#7ce4c7'}] }, options:{responsive:true, plugins:{legend:{display:false}}} });
+}
+function updateCharts(){
+  if(chartIndices){ chartIndices.data.labels = S.indicesHistory.map(h=> 'D'+h.day); chartIndices.data.datasets[0].data = S.indicesHistory.map(h=>h.nifty); chartIndices.data.datasets[1].data = S.indicesHistory.map(h=>h.sensex); chartIndices.update(); }
+  if(chartProducts){ chartProducts.data.labels = S.products.map(p=>p.name); chartProducts.data.datasets[0].data = S.products.map(p=>p.stock||0); chartProducts.update(); }
+}
+
+/* ========= Leaderboard & Lobby ========= */
+function updateLeaderboard(){ const all = [{name: S.currentUser||'You', capital: S.company ? S.company.capital : 0}, ...S.bots]; all.sort((a,b)=> b.capital - a.capital); document.getElementById('leaderboard').innerHTML = all.map((p,i)=> `<div class="leader card leader-anim" style="padding:8px;margin-bottom:6px"><strong>${i+1}. ${p.name}</strong><div class="small muted">Capital: ${Math.round(p.capital)}</div></div>`).join(''); }
+function createLobby(){ S.lobby.id = uid('lobby'); S.lobby.players = S.currentUser ? [S.currentUser] : []; saveState(); updateUI(); notify('Lobby created: '+S.lobby.id); }
+function joinLobby(){ if(!S.lobby.id) return alert('no lobby'); if(!S.currentUser) return alert('login'); if(!S.lobby.players.includes(S.currentUser)) S.lobby.players.push(S.currentUser); saveState(); updateUI(); notify('Joined lobby'); }
+function runTournamentAuto(){ // when round completes auto-run tournament among lobby players + bots
+  const players = S.lobby.players.length ? [...S.lobby.players] : ['You'];
+  const all = [...players, ...S.bots.map(b=>b.name)].slice(0,5);
+  const seeds = all.map(name=> ({ player:name, capital: 8000 + Math.round(Math.random()*20000) }));
+  // quick sim
+  seeds.forEach(s=>{ for(let d=0; d<120; d++){ const shake = 1 + ((Math.random()-0.48)/100); s.capital *= (1 + shake*(0.5 + Math.random()*1.5)/100); } });
+  seeds.sort((a,b)=> b.capital - a.capital);
+  S.tournamentResults = seeds;
+  document.getElementById('tournamentResult').textContent = 'Winner: ' + seeds[0].player + ' • Final capital: ' + Math.round(seeds[0].capital);
+  saveState(); updateUI(); notify('Tournament finished. Winner: '+seeds[0].player);
+}
+
+/* force-run from UI */
+function forceRunTournament(){ runTournamentAuto(); notify('Forced tournament run'); }
+
+/* ========= PDF Export ========= */
+async function exportFullPDF(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  doc.setFontSize(16); doc.text('MarketSim — Full Report', 14, 18);
+  doc.setFontSize(11); doc.text('Player: ' + (S.currentUser||'Guest'), 14, 26);
+  doc.text('Company: ' + (S.company ? S.company.name : 'N/A'), 14, 34);
+  let y=42;
+  doc.text('Capital: ' + (S.company ? Math.round(S.company.capital) : 'N/A'), 14, y); y+=8;
+  doc.text('NIFTY: '+S.nifty+' • Sensex: '+S.sensex, 14, y); y+=10;
+  doc.text('Products:', 14, y); y+=6;
+  S.products.forEach(p=>{ doc.text(`${p.name} — Price:${p.price} — Stock:${p.stock||0} — Sold:${p.sold||0}`, 16, y); y+=6; });
+  y+=4; doc.text('Materials:', 14, y); y+=6;
+  S.materials.forEach(m=>{ doc.text(`${m.name} — Stock:${m.stock} — UnitCost:${m.unitCost}`, 16, y); y+=6; });
+  // embed product chart as image if available
+  try{ const img = document.getElementById('chartProducts').toDataURL('image/png'); doc.addImage(img,'PNG',14,y,180,60); }catch(e){}
+  doc.save('marketsim_full_report.pdf');
+}
+
+/* ========= UI update ========= */
+function updateUI(){
+  // auth UI
+  if(S.currentUser){ document.getElementById('userBox').style.display='none'; document.getElementById('userInfo').style.display='block'; document.getElementById('who').textContent = S.currentUser; } else { document.getElementById('userBox').style.display='block'; document.getElementById('userInfo').style.display='none'; }
+  // company
+  document.getElementById('companyPanel').innerHTML = S.company ? `<div class="small muted">Company: <strong>${S.company.name}</strong> (${S.company.industry}) • Capital: ${Math.round(S.company.capital)}</div>` : `<div class="small muted">No company yet</div>`;
+  // materials list
+  document.getElementById('materialsList').textContent = S.materials.length ? S.materials.map(m=>`${m.name} (stock:${m.stock},cost:${m.unitCost})`).join(' | ') : 'No materials';
+  // products
+  document.getElementById('productsList').textContent = S.products.length ? S.products.map(p=>`${p.name} (stock:${p.stock||0}, sold:${p.sold||0})`).join(' | ') : 'No products';
+  // suppliers
+  document.getElementById('suppliersList').textContent = S.suppliers.length ? S.suppliers.map(s=> `${s.name} (lead:${s.leadDays}d, neg:${s.negotiable}) offers:${s.offers.map(o=> `${(S.materials.find(m=>m.id===o.materialId)||{}).name||o.materialId}@${o.unitPrice}`).join(',')}`).join(' | ') : 'No suppliers';
+  // orders & inventory
+  document.getElementById('ordersList').textContent = S.orders.length ? S.orders.map(o=>{ const m=S.materials.find(mm=>mm.id===o.materialId); return `${m?m.name:'?'} qty:${o.qty} arrives:D${o.arrivesDay}`}).join(' | ') : 'No outstanding orders';
+  document.getElementById('inventoryList').textContent = S.materials.length ? S.materials.map(m=>`${m.name}: ${m.stock}`).join(' | ') : 'No inventory';
+  // order products select
+  const op = document.getElementById('orderProd'); op.innerHTML=''; S.products.forEach(p=>{ const o=document.createElement('option'); o.value=p.id; o.textContent=p.name; op.appendChild(o); });
+  // bomMat & offerMat selects
+  rebuildBomMatSelect();
+  const offerMat = document.getElementById('offerMat'); offerMat.innerHTML=''; S.materials.forEach(m=>{ const o=document.createElement('option'); o.value=m.id; o.textContent=m.name; offerMat.appendChild(o); });
+  // charts and leaderboard
+  updateCharts(); updateLeaderboard();
+  // lobby UI
+  document.getElementById('lobbyId').textContent = S.lobby.id || 'none'; document.getElementById('lobbyPlayers').textContent = S.lobby.players.length ? S.lobby.players.join(', ') : 'no players';
+  // day/time
+  document.getElementById('day').textContent = S.day;
+  const minutesLeft = Math.max(0, S.totalDays - S.day);
+  const mm = String(Math.floor(minutesLeft)).padStart(2,'0');
+  const ss = '00';
+  document.getElementById('timeLeft').textContent = mm+':'+ss;
+  document.getElementById('nifty').textContent = S.nifty; document.getElementById('sensex').textContent = S.sensex;
+  // reports content
+  document.getElementById('reportContent').textContent = `Day ${S.day}. Capital: ${S.company?Math.round(S.company.capital):'N/A'}. Products: ${S.products.length}. Materials: ${S.materials.length}`;
+}
+
+/* ========= Init ========= */
+window.addEventListener('load', ()=>{ setupCharts(); updateUI(); });
+
+</script>
+</body>
+</html>
